@@ -1,0 +1,12 @@
+.env
+rag_data/
+*.log
+*.zip
+*.tar.gz
+__pycache__/
+*.pyc
+.git/
+.idea/
+.vscode/
+dist/
+node_modules/

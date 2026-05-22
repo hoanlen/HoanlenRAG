@@ -1,0 +1,65 @@
+version: "3.9"
+
+services:
+  # ── LightRAG API 后端 ──────────────────────────────────
+  lightrag:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: hoanlen-rag-api
+    restart: unless-stopped
+    environment:
+      - DEPLOY_MODE=${DEPLOY_MODE:-local}
+      - AUTH_ACCOUNTS=${AUTH_ACCOUNTS:-admin:admin123}
+      - TOKEN_SECRET=${TOKEN_SECRET:-change-me-please}
+      - JWT_ALGORITHM=${JWT_ALGORITHM:-HS256}
+      - LLM_MODEL=${LLM_MODEL:-deepseek-r1:14b}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-nomic-embed-text}
+      - EMBEDDING_DIM=${EMBEDDING_DIM:-768}
+      - OLLAMA_HOST=${OLLAMA_HOST:-http://host.docker.internal:11434}
+      - CLOUD_LLM_BINDING=${CLOUD_LLM_BINDING:-openai}
+      - CLOUD_LLM_MODEL=${CLOUD_LLM_MODEL:-deepseek-chat}
+      - CLOUD_LLM_HOST=${CLOUD_LLM_HOST:-https://api.deepseek.com/v1}
+      - MAX_ASYNC=${MAX_ASYNC:-2}
+      - MAX_TOKENS=${MAX_TOKENS:-4096}
+      - RAG_DIR=/app/rag_data
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LLM_BINDING_API_KEY=${LLM_BINDING_API_KEY:-}
+    volumes:
+      - rag_data:/app/rag_data
+      - ./sample_docs:/app/sample_docs:ro
+    ports:
+      - "${LIGHTRAG_PORT:-9621}:9621"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9621/auth-status')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - rag-network
+
+  # ── Nginx（前端托管 + 反向代理）─────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: hoanlen-nginx
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT:-80}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/portal:/usr/share/nginx/html/portal:ro
+      - ./nginx/logs:/var/log/nginx
+    depends_on:
+      lightrag:
+        condition: service_healthy
+    networks:
+      - rag-network
+
+volumes:
+  rag_data:
+    driver: local
+
+networks:
+  rag-network:
+    driver: bridge
